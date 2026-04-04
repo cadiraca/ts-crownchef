@@ -1,0 +1,80 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model InventoryItem {
+  id        String    @id @default(cuid())
+  name      String
+  nameEs    String
+  category  String
+  quantity  Float
+  unit      String
+  minStock  Float?
+  expiresAt DateTime?
+  updatedAt DateTime  @updatedAt
+  createdAt DateTime  @default(now())
+
+  @@unique([name])
+}
+
+model MenuItem {
+  id          String   @id @default(cuid())
+  weekStart   DateTime
+  dayOfWeek   Int
+  mealType    String
+  dishName    String
+  dishNameEs  String
+  description String?
+  ingredients String
+  recipe      String?
+  tips        String?
+  servings    Int      @default(2)
+  createdAt   DateTime @default(now())
+}
+
+model ShoppingList {
+  id            String   @id @default(cuid())
+  weekStart     DateTime
+  status        String   @default("pending")
+  items         String
+  totalEstimate Float?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Purchase {
+  id           String   @id @default(cuid())
+  store        String?
+  date         DateTime @default(now())
+  totalAmount  Float
+  currency     String   @default("COP")
+  receiptImage String?
+  items        String
+  note         String?
+  createdAt    DateTime @default(now())
+}
+
+model FoodLog {
+  id        String   @id @default(cuid())
+  action    String
+  itemName  String
+  quantity  Float
+  unit      String
+  price     Float?
+  note      String?
+  source    String?
+  createdAt DateTime @default(now())
+}
+
+model ColombianHoliday {
+  id             String   @id @default(cuid())
+  date           DateTime
+  name           String
+  nameEs         String
+  affectsCooking Boolean  @default(false)
+  note           String?
+}
