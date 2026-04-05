@@ -52,6 +52,9 @@ COPY --from=builder /app/prisma ./prisma
 # Copy prisma CLI for migrations
 COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
 
+# Copy DB init script
+COPY --from=builder /app/scripts ./scripts
+
 # SQLite data directory — mount a persistent volume at /data
 RUN mkdir -p /data && chown nextjs:nodejs /data
 
@@ -64,5 +67,5 @@ ENV HOSTNAME="0.0.0.0"
 # Override DATABASE_URL via Coolify env var to point to persistent volume
 ENV DATABASE_URL="file:/data/crownchef.db"
 
-# Initialize SQLite DB and start
-CMD ["sh", "-c", "node node_modules/prisma/build/index.js db push --skip-generate 2>/dev/null; node server.js"]
+# Initialize SQLite DB (create tables if missing) and start
+CMD ["sh", "-c", "node scripts/init-db.mjs && node server.js"]
