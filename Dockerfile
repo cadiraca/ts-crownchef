@@ -64,4 +64,5 @@ ENV HOSTNAME="0.0.0.0"
 # Override DATABASE_URL via Coolify env var to point to persistent volume
 ENV DATABASE_URL="file:/data/crownchef.db"
 
-CMD ["node", "server.js"]
+# Initialize SQLite DB and start
+CMD ["sh", "-c", "node node_modules/prisma/build/index.js db push --skip-generate 2>/dev/null; node server.js"]
