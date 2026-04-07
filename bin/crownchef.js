@@ -1189,7 +1189,7 @@ var require_command = __commonJS({
   "node_modules/commander/lib/command.js"(exports2) {
     var EventEmitter = require("node:events").EventEmitter;
     var childProcess = require("node:child_process");
-    var path2 = require("node:path");
+    var path = require("node:path");
     var fs = require("node:fs");
     var process2 = require("node:process");
     var { Argument: Argument2, humanReadableArgName } = require_argument();
@@ -2202,9 +2202,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
         let launchWithNode = false;
         const sourceExt = [".js", ".ts", ".tsx", ".mjs", ".cjs"];
         function findFile(baseDir, baseName) {
-          const localBin = path2.resolve(baseDir, baseName);
+          const localBin = path.resolve(baseDir, baseName);
           if (fs.existsSync(localBin)) return localBin;
-          if (sourceExt.includes(path2.extname(baseName))) return void 0;
+          if (sourceExt.includes(path.extname(baseName))) return void 0;
           const foundExt = sourceExt.find(
             (ext) => fs.existsSync(`${localBin}${ext}`)
           );
@@ -2222,17 +2222,17 @@ Expecting one of '${allowedValues.join("', '")}'`);
           } catch {
             resolvedScriptPath = this._scriptPath;
           }
-          executableDir = path2.resolve(
-            path2.dirname(resolvedScriptPath),
+          executableDir = path.resolve(
+            path.dirname(resolvedScriptPath),
             executableDir
           );
         }
         if (executableDir) {
           let localFile = findFile(executableDir, executableFile);
           if (!localFile && !subcommand._executableFile && this._scriptPath) {
-            const legacyName = path2.basename(
+            const legacyName = path.basename(
               this._scriptPath,
-              path2.extname(this._scriptPath)
+              path.extname(this._scriptPath)
             );
             if (legacyName !== this._name) {
               localFile = findFile(
@@ -2243,7 +2243,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
           }
           executableFile = localFile || executableFile;
         }
-        launchWithNode = sourceExt.includes(path2.extname(executableFile));
+        launchWithNode = sourceExt.includes(path.extname(executableFile));
         let proc;
         if (process2.platform !== "win32") {
           if (launchWithNode) {
@@ -3158,7 +3158,7 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @return {Command}
        */
       nameFromFilename(filename) {
-        this._name = path2.basename(filename, path2.extname(filename));
+        this._name = path.basename(filename, path.extname(filename));
         return this;
       }
       /**
@@ -3172,9 +3172,9 @@ Expecting one of '${allowedValues.join("', '")}'`);
        * @param {string} [path]
        * @return {(string|null|Command)}
        */
-      executableDir(path3) {
-        if (path3 === void 0) return this._executableDir;
-        this._executableDir = path3;
+      executableDir(path2) {
+        if (path2 === void 0) return this._executableDir;
+        this._executableDir = path2;
         return this;
       }
       /**
@@ -3470,83 +3470,100 @@ var {
 } = import_index.default;
 
 // bin/crownchef.ts
-var import_adapter_better_sqlite3 = require("@prisma/adapter-better-sqlite3");
-var import_client = require("@prisma/client");
-var import_path = __toESM(require("path"));
-var dbPath = import_path.default.join(__dirname, "..", "prisma", "crownchef.db");
-var adapter = new import_adapter_better_sqlite3.PrismaBetterSqlite3({ url: `file:${dbPath}` });
-var prisma = new import_client.PrismaClient({ adapter });
-var program2 = new Command();
-program2.name("crownchef").description("\u{1F373} CrownChef \u2014 Gesti\xF3n de cocina de la Casa Real").version("0.1.0");
-program2.command("inventory").description("Listar inventario").action(async () => {
-  const items = await prisma.inventoryItem.findMany({
-    orderBy: [{ category: "asc" }, { nameEs: "asc" }]
+var API_BASE = process.env.CROWNCHEF_API || "http://192.168.1.56:3100";
+async function api(path, options) {
+  const url = `${API_BASE}${path}`;
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...options?.headers || {}
+    }
   });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`API error ${res.status}: ${body.slice(0, 200)}`);
+  }
+  return res.json();
+}
+async function apiGet(path) {
+  return api(path);
+}
+async function apiPost(path, body) {
+  return api(path, { method: "POST", body: JSON.stringify(body) });
+}
+async function apiPatch(path, body) {
+  return api(path, { method: "PATCH", body: JSON.stringify(body) });
+}
+async function apiDelete(path) {
+  return api(path, { method: "DELETE" });
+}
+var program2 = new Command();
+program2.name("crownchef").description("\u{1F373} CrownChef \u2014 Gesti\xF3n de cocina de la Casa Real").version("0.2.0").option("--api <url>", "CrownChef API URL", API_BASE);
+program2.command("inventory").alias("inv").description("Listar inventario").action(async () => {
+  const items = await apiGet("/api/inventory");
   if (items.length === 0) {
     console.log("\u{1F4E6} Inventario vac\xEDo");
     return;
   }
-  let currentCategory = "";
+  const grouped = /* @__PURE__ */ new Map();
   for (const item of items) {
-    if (item.category !== currentCategory) {
-      currentCategory = item.category;
-      console.log(`
-\u{1F4C2} ${currentCategory.toUpperCase()}`);
-      console.log("\u2500".repeat(40));
+    const cat = item.category || "sin categor\xEDa";
+    if (!grouped.has(cat)) grouped.set(cat, []);
+    grouped.get(cat).push(item);
+  }
+  for (const [category, catItems] of [...grouped.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    console.log(`
+\u{1F4C2} ${category.toUpperCase()}`);
+    console.log("\u2500".repeat(40));
+    for (const item of catItems.sort((a, b) => (a.nameEs || a.name).localeCompare(b.nameEs || b.name))) {
+      const low = item.minStock && item.quantity <= item.minStock ? " \u26A0\uFE0F BAJO" : "";
+      console.log(`  ${item.nameEs || item.name} (${item.name}): ${item.quantity} ${item.unit}${low}`);
     }
-    const low = item.minStock && item.quantity <= item.minStock ? " \u26A0\uFE0F BAJO" : "";
-    console.log(`  ${item.nameEs} (${item.name}): ${item.quantity} ${item.unit}${low}`);
   }
   console.log();
 });
-program2.command("add <name> <quantity> <unit>").description("Agregar o actualizar art\xEDculo en inventario").action(async (name, quantity, unit) => {
+program2.command("add <name> <quantity> <unit>").description("Agregar o actualizar art\xEDculo en inventario").option("-c, --category <category>", "Categor\xEDa del art\xEDculo", "other").option("--es <nameEs>", "Nombre en espa\xF1ol").action(async (name, quantity, unit, opts) => {
   const qty = parseFloat(quantity);
   if (isNaN(qty)) {
     console.error("\u274C La cantidad debe ser un n\xFAmero");
     process.exit(1);
   }
-  const existing = await prisma.inventoryItem.findUnique({ where: { name } });
-  if (existing) {
-    await prisma.inventoryItem.update({
-      where: { name },
-      data: { quantity: { increment: qty } }
-    });
-    console.log(`\u2705 ${name}: +${qty} ${unit} (total: ${existing.quantity + qty} ${existing.unit})`);
-  } else {
-    await prisma.inventoryItem.create({
-      data: { name, nameEs: name, category: "sin categor\xEDa", quantity: qty, unit }
-    });
-    console.log(`\u2705 Nuevo art\xEDculo: ${name} \u2014 ${qty} ${unit}`);
-  }
+  const result = await apiPost("/api/inventory", {
+    name: name.toLowerCase().trim(),
+    nameEs: opts.es || name,
+    category: opts.category,
+    quantity: qty,
+    unit
+  });
+  console.log(`\u2705 ${result.nameEs || result.name}: ${result.quantity} ${result.unit} (${result.category})`);
 });
 program2.command("remove <name> [quantity]").description("Remover o reducir art\xEDculo del inventario").action(async (name, quantity) => {
-  const item = await prisma.inventoryItem.findUnique({ where: { name } });
+  const items = await apiGet("/api/inventory");
+  const item = items.find(
+    (i) => i.name.toLowerCase() === name.toLowerCase() || i.nameEs.toLowerCase() === name.toLowerCase()
+  );
   if (!item) {
     console.error(`\u274C No se encontr\xF3: ${name}`);
     process.exit(1);
   }
   if (!quantity) {
-    await prisma.inventoryItem.delete({ where: { name } });
-    console.log(`\u{1F5D1}\uFE0F ${item.nameEs} eliminado del inventario`);
+    await apiDelete(`/api/inventory/${item.id}`);
+    console.log(`\u{1F5D1}\uFE0F ${item.nameEs || item.name} eliminado del inventario`);
   } else {
     const qty = parseFloat(quantity);
     const newQty = Math.max(0, item.quantity - qty);
-    await prisma.inventoryItem.update({
-      where: { name },
-      data: { quantity: newQty }
-    });
-    console.log(`\u2705 ${item.nameEs}: -${qty} ${item.unit} (quedan: ${newQty} ${item.unit})`);
+    await apiPatch(`/api/inventory/${item.id}`, { quantity: newQty });
+    console.log(`\u2705 ${item.nameEs || item.name}: -${qty} ${item.unit} (quedan: ${newQty} ${item.unit})`);
   }
 });
 var menuCmd = program2.command("menu").description("Ver men\xFA semanal").option("--week <date>", "Semana (YYYY-MM-DD)").action(async (opts) => {
-  const weekStart = getWeekStart(opts.week);
-  const items = await prisma.menuItem.findMany({
-    where: { weekStart },
-    orderBy: [{ dayOfWeek: "asc" }, { mealType: "asc" }]
-  });
+  const params = opts.week ? `?week=${opts.week}` : "";
+  const response = await apiGet(`/api/menu${params}`);
+  const items = Array.isArray(response) ? response : response.items || [];
   const dayNames = ["Lunes", "Martes", "Mi\xE9rcoles", "Jueves", "Viernes", "S\xE1bado", "Domingo"];
   console.log(`
-\u{1F5D3}\uFE0F Men\xFA semana del ${weekStart.toISOString().split("T")[0]}
+\u{1F5D3}\uFE0F Men\xFA semanal
 `);
   for (let d = 0; d < 7; d++) {
     const dayItems = items.filter((i) => i.dayOfWeek === d);
@@ -3561,31 +3578,29 @@ var menuCmd = program2.command("menu").description("Ver men\xFA semanal").option
     }
     for (const item of dayItems) {
       const type = item.mealType === "lunch" ? "\u{1F957} Almuerzo" : "\u{1F37D}\uFE0F Cena";
-      console.log(`  ${type}: ${item.dishNameEs}`);
+      console.log(`  ${type}: ${item.dishNameEs || item.dishName}`);
       if (item.description) console.log(`    ${item.description}`);
     }
     console.log();
   }
 });
-menuCmd.command("generate").description("Generar nuevo men\xFA semanal (placeholder)").action(async () => {
-  console.log("\u{1F916} Generaci\xF3n de men\xFA por IA \u2014 pr\xF3ximamente");
-  console.log("   Prince Rausch se encargar\xE1 de esto los jueves");
-});
-program2.command("shopping-list").description("Ver lista de compras").option("--week <date>", "Semana (YYYY-MM-DD)").action(async (opts) => {
-  const where = opts.week ? { weekStart: new Date(opts.week) } : {};
-  const lists = await prisma.shoppingList.findMany({
-    where,
-    orderBy: { createdAt: "desc" },
-    take: 1
-  });
-  if (lists.length === 0) {
+program2.command("shopping-list").alias("shop").description("Ver lista de compras").option("--week <date>", "Semana (YYYY-MM-DD)").action(async (opts) => {
+  const params = opts.week ? `?week=${opts.week}` : "";
+  const lists = await apiGet(`/api/shopping-list${params}`);
+  if (!lists || lists.length === 0) {
     console.log("\u{1F4DD} No hay lista de compras");
     return;
   }
-  const list = lists[0];
-  const items = JSON.parse(list.items);
+  const list = Array.isArray(lists) ? lists[0] : lists;
+  let items;
+  try {
+    items = typeof list.items === "string" ? JSON.parse(list.items) : list.items;
+  } catch {
+    console.log("\u{1F4DD} No se pudo leer la lista de compras");
+    return;
+  }
   console.log(`
-\u{1F6D2} Lista de compras \u2014 Semana del ${list.weekStart.toISOString().split("T")[0]}`);
+\u{1F6D2} Lista de compras \u2014 Semana del ${list.weekStart?.split?.("T")?.[0] || "?"}`);
   console.log(`   Estado: ${list.status}
 `);
   for (const item of items) {
@@ -3598,10 +3613,8 @@ program2.command("shopping-list").description("Ver lista de compras").option("--
   }
   console.log();
 });
-program2.command("low-stock").description("Art\xEDculos con stock bajo").action(async () => {
-  const items = await prisma.inventoryItem.findMany({
-    where: { minStock: { not: null } }
-  });
+program2.command("low-stock").alias("low").description("Art\xEDculos con stock bajo").action(async () => {
+  const items = await apiGet("/api/inventory");
   const low = items.filter((i) => i.minStock !== null && i.quantity <= i.minStock);
   if (low.length === 0) {
     console.log("\u2705 Todo el inventario est\xE1 bien abastecido");
@@ -3609,26 +3622,22 @@ program2.command("low-stock").description("Art\xEDculos con stock bajo").action(
   }
   console.log("\n\u26A0\uFE0F Art\xEDculos con stock bajo:\n");
   for (const item of low) {
-    console.log(`  \u{1F534} ${item.nameEs}: ${item.quantity} ${item.unit} (m\xEDnimo: ${item.minStock} ${item.unit})`);
+    console.log(`  \u{1F534} ${item.nameEs || item.name}: ${item.quantity} ${item.unit} (m\xEDnimo: ${item.minStock} ${item.unit})`);
   }
   console.log();
 });
-program2.command("expenses").description("Resumen de gastos").option("--week", "Gastos de esta semana").option("--month", "Gastos de este mes (default)").action(async (opts) => {
+program2.command("expenses").alias("exp").description("Resumen de gastos").option("--week", "Gastos de esta semana").option("--month", "Gastos de este mes (default)").action(async (opts) => {
   const period = opts.week ? "week" : "month";
-  const now = /* @__PURE__ */ new Date();
-  let startDate;
-  if (period === "week") {
-    const day = now.getDay();
-    const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-    startDate = new Date(now.getFullYear(), now.getMonth(), diff, 0, 0, 0);
+  const data = await apiGet(`/api/expenses?period=${period}`);
+  let purchases;
+  let total;
+  if (Array.isArray(data)) {
+    purchases = data;
+    total = purchases.reduce((sum, p) => sum + p.totalAmount, 0);
   } else {
-    startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
+    purchases = data.purchases || [];
+    total = data.total || data.totalSpent || purchases.reduce((sum, p) => sum + p.totalAmount, 0);
   }
-  const purchases = await prisma.purchase.findMany({
-    where: { date: { gte: startDate } },
-    orderBy: { date: "desc" }
-  });
-  const total = purchases.reduce((sum, p) => sum + p.totalAmount, 0);
   const label = period === "week" ? "esta semana" : "este mes";
   console.log(`
 \u{1F4B0} Gastos ${label}
@@ -3638,42 +3647,90 @@ program2.command("expenses").description("Resumen de gastos").option("--week", "
 `);
   for (const p of purchases) {
     const store = p.store ?? "Sin tienda";
-    console.log(`  \u{1F4C5} ${p.date.toISOString().split("T")[0]} \u2014 ${store}: $${p.totalAmount.toLocaleString()} COP`);
+    const date = p.date?.split?.("T")?.[0] || "?";
+    console.log(`  \u{1F4C5} ${date} \u2014 ${store}: $${p.totalAmount.toLocaleString()} COP`);
   }
   console.log();
 });
-program2.command("price <item>").description("Historial de precios de un art\xEDculo").action(async (item) => {
-  const logs = await prisma.foodLog.findMany({
-    where: {
-      itemName: { contains: item },
-      action: "purchase"
-    },
-    orderBy: { createdAt: "desc" }
-  });
-  const withPrice = logs.filter((l) => l.price !== null);
-  if (withPrice.length === 0) {
-    console.log(`\u{1F4CA} No hay historial de precios para "${item}"`);
-    return;
-  }
+program2.command("expenses-summary").alias("exps").description("Resumen detallado de gastos").option("--week", "Esta semana").option("--month", "Este mes (default)").action(async (opts) => {
+  const period = opts.week ? "week" : "month";
+  const data = await apiGet(`/api/expenses/summary?period=${period}`);
+  const label = period === "week" ? "esta semana" : "este mes";
+  const total = data.total ?? data.summary?.totalSpent ?? 0;
   console.log(`
+\u{1F4CA} Resumen de gastos ${label}
+`);
+  console.log(`  Total: $${total.toLocaleString()} COP`);
+  const topItems = data.topItems;
+  if (topItems?.length) {
+    console.log("\n  \u{1F3C6} Top art\xEDculos:");
+    for (const item of topItems.slice(0, 5)) {
+      const amount = item.total ?? item.totalSpent ?? 0;
+      console.log(`    ${item.name}: $${amount.toLocaleString()} COP`);
+    }
+  }
+  const catSpending = data.categorySpending;
+  if (catSpending?.length) {
+    console.log("\n  \u{1F4C2} Por categor\xEDa:");
+    for (const cs of catSpending) {
+      console.log(`    ${cs.category}: $${cs.amount.toLocaleString()} COP`);
+    }
+  } else if (data.byCategory && Object.keys(data.byCategory).length > 0) {
+    console.log("\n  \u{1F4C2} Por categor\xEDa:");
+    for (const [cat, amount] of Object.entries(data.byCategory)) {
+      console.log(`    ${cat}: $${amount.toLocaleString()} COP`);
+    }
+  }
+  console.log();
+});
+program2.command("price <item>").description("Historial de precios de un art\xEDculo").option("--period <period>", "Periodo: week, month, year, all", "all").action(async (item, opts) => {
+  try {
+    const data = await apiGet(`/api/expenses/item/${encodeURIComponent(item)}?period=${opts.period}`);
+    if (!data.prices?.length) {
+      console.log(`\u{1F4CA} No hay historial de precios para "${item}"`);
+      return;
+    }
+    console.log(`
 \u{1F4CA} Historial de precios: ${item}
 `);
-  for (const log of withPrice) {
-    console.log(
-      `  ${log.createdAt.toISOString().split("T")[0]} \u2014 $${(log.price ?? 0).toLocaleString()} COP (${log.quantity} ${log.unit}) [${log.source ?? "?"}]`
-    );
+    for (const p of data.prices) {
+      const date = p.date?.split?.("T")?.[0] || "?";
+      console.log(`  ${date} \u2014 $${(p.price || 0).toLocaleString()} COP (${p.quantity} ${p.unit}) [${p.source || "?"}]`);
+    }
+    if (data.average) {
+      console.log(`
+  \u{1F4C8} Promedio: $${Math.round(data.average).toLocaleString()} COP`);
+    }
+    console.log();
+  } catch {
+    console.log(`\u{1F4CA} No hay historial de precios para "${item}"`);
   }
-  const avg = withPrice.reduce((s, l) => s + (l.price ?? 0), 0) / withPrice.length;
-  console.log(`
-  \u{1F4C8} Promedio: $${Math.round(avg).toLocaleString()} COP`);
+});
+program2.command("holidays").alias("festivos").description("Festivos colombianos pr\xF3ximos").action(async () => {
+  const holidays = await apiGet("/api/holidays");
+  console.log("\n\u{1F1E8}\u{1F1F4} Festivos colombianos\n");
+  const today = (/* @__PURE__ */ new Date()).toISOString().split("T")[0];
+  const upcoming = holidays.filter((h) => (h.date?.split?.("T")?.[0] || h.date) >= today).slice(0, 10);
+  if (upcoming.length === 0) {
+    console.log("  No hay festivos pr\xF3ximos registrados");
+  } else {
+    for (const h of upcoming) {
+      const date = h.date?.split?.("T")?.[0] || h.date;
+      console.log(`  \u{1F4C5} ${date} \u2014 ${h.name}`);
+    }
+  }
   console.log();
 });
-function getWeekStart(dateStr) {
-  const d = dateStr ? new Date(dateStr) : /* @__PURE__ */ new Date();
-  const day = d.getDay();
-  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
-  const monday = new Date(d.setDate(diff));
-  monday.setHours(0, 0, 0, 0);
-  return monday;
-}
-program2.parseAsync().finally(() => prisma.$disconnect());
+program2.command("status").description("Estado del servidor CrownChef").action(async () => {
+  try {
+    const start = Date.now();
+    await apiGet("/api/inventory");
+    const ms = Date.now() - start;
+    console.log(`\u2705 CrownChef API en ${API_BASE} \u2014 OK (${ms}ms)`);
+  } catch (error) {
+    console.error(`\u274C CrownChef API en ${API_BASE} \u2014 ERROR`);
+    console.error(`   ${error instanceof Error ? error.message : error}`);
+    process.exit(1);
+  }
+});
+program2.parseAsync();
